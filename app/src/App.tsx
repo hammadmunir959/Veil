@@ -2,11 +2,12 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import './App.css';
 import { useCamera } from './hooks/useCamera';
 import { useFaceDetector } from './hooks/useFaceDetector';
-import { Controls } from './components/Controls';
+import { SettingsMenu } from './components/SettingsMenu';
 import { Canvas } from './components/Canvas';
 import type { CanvasHandle } from './components/Canvas';
 import type { BoundingBox } from './utils/detection';
 import type { BlurMode } from './utils/blur';
+import { Settings, Aperture, AlertTriangle } from 'lucide-react';
 
 function App() {
   // Camera and detection hooks
@@ -20,6 +21,7 @@ function App() {
   const [blurMode, setBlurMode] = useState<BlurMode>('gaussian');
   const [blurIntensity, setBlurIntensity] = useState(20);
   const [showDebug, setShowDebug] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   // Refs
   const canvasRef = useRef<CanvasHandle>(null);
@@ -30,7 +32,16 @@ function App() {
   // Load model on mount
   useEffect(() => {
     detector.loadModel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Auto-start camera once model is ready
+  useEffect(() => {
+    if (detector.isReady && !isRunning) {
+      handleStart();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detector.isReady]);
 
   // Detection loop
   const runDetection = useCallback(async () => {
@@ -68,10 +79,11 @@ function App() {
   const handleStart = useCallback(async () => {
     try {
       await camera.startCamera();
-      await camera.getDevices();
+      // Wait a moment for devices to populate
+      setTimeout(async () => {
+        await camera.getDevices();
+      }, 500);
       setIsRunning(true);
-
-      // Start detection loop
       animationRef.current = requestAnimationFrame(runDetection);
     } catch (err) {
       console.error('Failed to start:', err);
@@ -102,101 +114,102 @@ function App() {
 
   return (
     <div className="app">
-      {/* Background decoration */}
-      <div className="bg-gradient" />
-      <div className="bg-grid" />
+      {/* Brand Watermark */}
+      <div className="brand-watermark">
+        <h1>Veil</h1>
+      </div>
 
-      {/* Header */}
-      <header className="header">
-        <div className="logo">
-          <span className="logo-icon">🎭</span>
-          <h1>Veil</h1>
-        </div>
-        <p className="tagline">Privacy-First Face Blur — 100% Client-Side</p>
-      </header>
+      {/* Floating Settings Button */}
+      <button
+        className="settings-trigger"
+        onClick={() => setIsSettingsOpen(true)}
+        aria-label="Open Settings"
+      >
+        <Settings size={22} strokeWidth={2.5} />
+      </button>
 
-      {/* Main content */}
-      <main className="main">
-        <div className="video-section">
-          {/* Hidden video element */}
-          <video
-            ref={camera.videoRef}
-            autoPlay
-            playsInline
-            muted
-            style={{ display: 'none' }}
-          />
+      {/* Main Fullscreen View */}
+      <div className="video-container">
+        {/* Hidden video element used for processing */}
+        <video
+          ref={camera.videoRef}
+          autoPlay
+          playsInline
+          muted
+          style={{ display: 'none' }}
+        />
 
-          {/* Canvas output */}
-          <Canvas
-            ref={canvasRef}
-            videoRef={camera.videoRef}
-            boxes={boxes}
-            blurMode={blurMode}
-            blurIntensity={blurIntensity}
-            showDebug={showDebug}
-            isRunning={isRunning}
-          />
+        {/* Canvas output */}
+        <Canvas
+          ref={canvasRef}
+          videoRef={camera.videoRef}
+          boxes={boxes}
+          blurMode={blurMode}
+          blurIntensity={blurIntensity}
+          showDebug={showDebug}
+          isRunning={isRunning}
+        />
 
-          {/* Capture button */}
-          {isRunning && (
-            <button className="capture-btn" onClick={handleCapture} title="Capture Frame">
-              📸
-            </button>
-          )}
+        {/* Mobile-friendly Capture Button */}
+        {isRunning && (
+          <button className="capture-btn" onClick={handleCapture} aria-label="Capture Photo">
+            <Aperture size={32} />
+          </button>
+        )}
 
-          {/* Error display */}
-          {camera.error && (
-            <div className="error-banner">
-              ⚠️ {camera.error}
-            </div>
-          )}
-
-          {/* Loading overlay */}
-          {detector.isLoading && (
-            <div className="loading-overlay">
-              <div className="spinner" />
-              <p>Loading AI Model...</p>
-            </div>
-          )}
-        </div>
-
-        <aside className="controls-section">
-          <Controls
-            isRunning={isRunning}
-            isModelLoading={detector.isLoading}
-            isModelReady={detector.isReady}
-            modelSize={detector.modelSize}
-            fps={fps}
-            faceCount={boxes.length}
-            blurMode={blurMode}
-            blurIntensity={blurIntensity}
-            showDebug={showDebug}
-            devices={camera.devices}
-            activeDeviceId={camera.activeDeviceId}
-            onStart={handleStart}
-            onStop={handleStop}
-            onBlurModeChange={setBlurMode}
-            onBlurIntensityChange={setBlurIntensity}
-            onShowDebugChange={setShowDebug}
-            onDeviceChange={camera.switchCamera}
-          />
-
-          {/* Privacy notice */}
-          <div className="privacy-notice">
-            <span className="privacy-icon">🔒</span>
-            <p>
-              <strong>Your privacy is protected.</strong><br />
-              All processing happens in your browser. No video is ever uploaded.
-            </p>
+        {/* Loading Overlay */}
+        {(detector.isLoading || !detector.isReady) && (
+          <div className="loading-overlay">
+            <div className="spinner" />
+            <p>Loading Privacy Engine...</p>
           </div>
-        </aside>
-      </main>
+        )}
 
-      {/* Footer */}
-      <footer className="footer">
-        <p>Built with ❤️ using ONNX Runtime Web • No server, no tracking, no data collection</p>
-      </footer>
+        {/* Error Banner */}
+        {camera.error && (
+          <div style={{
+            position: 'absolute',
+            bottom: '100px',
+            left: '20px',
+            right: '20px',
+            background: 'rgba(239, 68, 68, 0.9)',
+            padding: '12px',
+            borderRadius: '8px',
+            color: 'white',
+            zIndex: 40,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            backdropFilter: 'blur(4px)'
+          }}>
+            <AlertTriangle size={20} />
+            <span>{camera.error}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Settings Drawer */}
+      <SettingsMenu
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        isRunning={isRunning}
+        isModelLoading={detector.isLoading}
+        isModelReady={detector.isReady}
+        modelSize={detector.modelSize}
+        fps={fps}
+        faceCount={boxes.length}
+        blurMode={blurMode}
+        blurIntensity={blurIntensity}
+        showDebug={showDebug}
+        devices={camera.devices}
+        activeDeviceId={camera.activeDeviceId}
+        onStart={handleStart}
+        onStop={handleStop}
+        onBlurModeChange={setBlurMode}
+        onBlurIntensityChange={setBlurIntensity}
+        onShowDebugChange={setShowDebug}
+        onDeviceChange={camera.switchCamera}
+      />
     </div>
   );
 }
